@@ -424,7 +424,6 @@ sudo reboot
 ---
 
 <div align="center">
-
-*プライバシー技術研究のための教育ツール*
-
+  <sub><i>プライバシー技術研究のための教育ツール</i></sub><br>
+  <sub>© 2026 <a href="https://github.com/JP-WHack">JP-WHack</a></sub>
 </div>

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-### ===== ログ設定 =====
+
 LOGDIR="/var/log/tor-gateway"
 LOGFILE="$LOGDIR/setup.log"
 mkdir -p "$LOGDIR"
@@ -24,15 +24,15 @@ trap 'err "失敗（行 $LINENO）"' ERR
 
 log "=== Tor Ethernet Gateway 完全構築開始 ==="
 
-### ===== インターフェース定義 =====
-LAN_IF="eth0"        # 内蔵Ethernet (Mac接続用)
-WAN_IF="wlan0"       # Wi-Fi (インターネット接続用)
+
+LAN_IF="eth0"
+WAN_IF="wlan0"
 LAN_IP="192.168.50.1"
 LAN_NET="192.168.50.0/24"
 
 log "使用するインターフェース: LAN=$LAN_IF (Mac接続), WAN=$WAN_IF (Internet)"
 
-### ===== インターフェース確認 =====
+
 if ! ip link show "$LAN_IF" &>/dev/null; then
   err "インターフェース $LAN_IF が見つかりません"
 fi
@@ -43,14 +43,14 @@ fi
 
 log "✓ インターフェース確認完了"
 
-### ===== パッケージ =====
+
 log "パッケージ更新"
 apt update
 
 log "必要パッケージインストール"
 apt install -y tor dnsmasq iptables-persistent curl
 
-### ===== IP フォワーディング =====
+
 log "IP フォワーディング有効化"
 
 cat > /etc/sysctl.d/99-tor-gateway.conf <<EOF
@@ -59,17 +59,17 @@ EOF
 
 sysctl --system
 
-### ===== dhcpcd無効化（競合防止） =====
+
 log "dhcpcd無効化（systemd-networkdと競合するため）"
 systemctl disable dhcpcd 2>/dev/null || warn "dhcpcdが見つかりません（問題なし）"
 systemctl stop dhcpcd 2>/dev/null || warn "dhcpcdが動作していません（問題なし）"
 
-### ===== eth0の固定IP設定 =====
+
 log "eth0 固定IP設定"
 
 mkdir -p /etc/systemd/network
 
-# 既存のnetwork設定を削除
+
 rm -f /etc/systemd/network/10-*.network 2>/dev/null || true
 
 cat > /etc/systemd/network/10-eth0.network <<EOF
@@ -81,7 +81,7 @@ Address=$LAN_IP/24
 ConfigureWithoutCarrier=yes
 EOF
 
-# wlan0はDHCPのまま
+
 cat > /etc/systemd/network/20-wlan0.network <<EOF
 [Match]
 Name=$WAN_IF
@@ -95,7 +95,7 @@ systemctl restart systemd-networkd
 
 sleep 3
 
-# IPアドレス確認
+
 if ip addr show "$LAN_IF" | grep -q "$LAN_IP"; then
   log "✓ eth0のIPアドレス設定完了: $LAN_IP"
 else
@@ -105,7 +105,7 @@ else
   ip link set "$LAN_IF" up 2>/dev/null || warn "インターフェース起動失敗"
 fi
 
-### ===== dnsmasq =====
+
 log "dnsmasq 設定"
 
 cat > /etc/dnsmasq.d/tor-gateway.conf <<EOF
@@ -118,7 +118,7 @@ log-dhcp
 log-queries
 EOF
 
-# dnsmasqのメイン設定確認
+
 if ! grep -q "^conf-dir=/etc/dnsmasq.d/,\*.conf" /etc/dnsmasq.conf 2>/dev/null; then
   log "dnsmasq.conf に conf-dir を追加"
   echo "conf-dir=/etc/dnsmasq.d/,*.conf" >> /etc/dnsmasq.conf
@@ -140,31 +140,31 @@ else
   journalctl -u dnsmasq --no-pager -n 10 || true
 fi
 
-### ===== Tor設定（重要：0.0.0.0でリッスン） =====
+
 log "Tor 設定（全インターフェースでリッスン）"
 
 cat > /etc/tor/torrc <<'EOF'
-# ログ設定
+
 Log notice file /var/log/tor/notices.log
 Log notice syslog
 
-# 仮想アドレス設定
+
 VirtualAddrNetworkIPv4 10.192.0.0/10
 AutomapHostsOnResolve 1
 
-# 透過プロキシ設定（0.0.0.0で全インターフェースからアクセス可能に）
+
 TransPort 0.0.0.0:9040
 TransListenAddress 0.0.0.0:9040
 
-# DNS設定（0.0.0.0で全インターフェースからアクセス可能に）
+
 DNSPort 0.0.0.0:9053
 DNSListenAddress 0.0.0.0:9053
 
-# パフォーマンス設定
+
 AvoidDiskWrites 1
 EOF
 
-# ログディレクトリのパーミッション設定
+
 log "Torログディレクトリのパーミッション設定"
 mkdir -p /var/log/tor
 chown debian-tor:debian-tor /var/log/tor
@@ -177,7 +177,7 @@ if systemctl restart tor 2>&1; then
   sleep 5
   if systemctl is-active --quiet tor; then
     log "✓ Tor 起動成功"
-    # ポート確認
+
     if ss -tlnp | grep -q "0.0.0.0:9040"; then
       log "✓ TransPort (9040) が 0.0.0.0 でリッスン中"
     else
@@ -197,17 +197,17 @@ else
   journalctl -u tor --no-pager -n 10 || true
 fi
 
-### ===== iptables =====
+
 log "iptables 設定（Tor 強制 + Kill Switch）"
 
-# 既存ルールをクリア
+
 iptables -F
 iptables -t nat -F
 iptables -X
 
 TOR_UID=$(id -u debian-tor)
 
-# 基本許可
+
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -i $LAN_IF -j ACCEPT
@@ -216,34 +216,34 @@ iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A OUTPUT -m owner --uid-owner $TOR_UID -j ACCEPT
 iptables -A OUTPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 
-# DNS → Tor
+
 iptables -t nat -A PREROUTING -i $LAN_IF -p udp --dport 53 -j REDIRECT --to-ports 9053
 iptables -t nat -A PREROUTING -i $LAN_IF -p tcp --dport 53 -j REDIRECT --to-ports 9053
 
-# TCP → Tor
+
 iptables -t nat -A PREROUTING -i $LAN_IF -p tcp --syn -j REDIRECT --to-ports 9040
 
-# NAT
+
 iptables -t nat -A POSTROUTING -o $WAN_IF -j MASQUERADE
 
-# Kill Switch（Tor以外のWAN通信遮断）
+
 iptables -A OUTPUT -o $WAN_IF -m owner ! --uid-owner $TOR_UID -j DROP
 
 log "iptables 保存"
 iptables-save > /etc/iptables/rules.v4
 
-### ===== 設定ファイル保存 =====
+
 log "設定情報を保存"
 
 cat > /etc/tor-gateway.conf <<EOF
-# Tor Gateway Configuration
+
 LAN_INTERFACE=$LAN_IF
 WAN_INTERFACE=$WAN_IF
 LAN_IP=$LAN_IP
 CONFIGURED_DATE=$(date '+%Y-%m-%d %H:%M:%S')
 EOF
 
-### ===== 動作確認 =====
+
 log "=== 動作確認 ==="
 
 echo ""

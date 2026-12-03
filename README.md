@@ -1,6 +1,6 @@
 # OnionRouter-Pi
 
-> 接続した端末の通信を、まるごと Tor に通すゲートウェイ。
+> 接続した端末の通信を、まるごと Tor に通す透過ゲートウェイ。
 
 `Bash`&nbsp;&nbsp;`Raspberry Pi`&nbsp;&nbsp;`MIT`
 
